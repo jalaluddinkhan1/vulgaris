@@ -1,83 +1,83 @@
-<div align="center">
+![VULGARIS](https://raw.githubusercontent.com/jalaluddinkhan1/vulgaris/main/VULGARIS-Logo.png?v=2)
 
 # VULGARIS
 
-**Foundational Industrial AI Model**
+**A foundational model for streaming industrial intelligence.**
 
-*Real-time telemetry · IoT · Telecom · Time-series*
-
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org)
-[![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
-[![PyPI](https://img.shields.io/badge/pypi-vulgaris--ai-orange.svg)](https://pypi.org/project/vulgaris-ai)
-
-</div>
+[![PyPI version](https://img.shields.io/pypi/v/vulgaris.svg)](https://pypi.org/project/vulgaris/)
+[![Python](https://img.shields.io/pypi/pyversions/vulgaris.svg)](https://pypi.org/project/vulgaris/)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![CI](https://github.com/jalaluddinkhan1/vulgaris/actions/workflows/ci.yml/badge.svg)](https://github.com/jalaluddinkhan1/vulgaris/actions)
 
 ---
 
-VULGARIS is an open-source foundational model for industrial time-series data — built from scratch in pure NumPy with a custom reverse-mode autograd engine. No PyTorch. No TensorFlow. No CUDA required.
+VULGARIS is an open-source foundational model designed for real-time telemetry, sensor fusion, and time-series intelligence across industrial environments. It is written entirely in NumPy with a custom reverse-mode automatic differentiation engine — no PyTorch, no TensorFlow, no CUDA dependency.
 
-It is designed for real-world deployments in telecom networks, IoT sensor grids, SCADA systems, and edge hardware where data is streaming, multimodal, and non-stationary.
+The architecture combines state-space recurrence, causal graph learning, hierarchical memory, and domain-adaptive hypernetworks into a single unified model that trains on a CPU and deploys on edge hardware.
 
 ## Architecture
 
-```
-Input (B, C, T)
-     │
-     ▼
-┌──────────────────────────────────────────────────────┐
-│  ASE  — Adaptive Signal Embedding (Morlet wavelets)  │
-│  HTD  — Hierarchical Timescale Decomposition (4×SSM) │
-│  SSSR — Selective State-Space Recurrence (diag ZOH)  │
-│  DAH  — Domain-Adaptive Hypernetwork (LoRA)          │
-│  CRG  — Causal Routing Graph (NOTEARS DAG)           │
-│  HMB  — Hierarchical Memory Bank (VAE slots)         │
-│  Safety — Control Barrier Function head              │
-│  ESE  — Explainability Engine (CART rules)           │
-└──────────────────────────────────────────────────────┘
-     │
-     ▼
-Output + Aux losses (DAG penalty, memory loss, CBF)
-```
+![VULGARIS Architecture](https://raw.githubusercontent.com/jalaluddinkhan1/vulgaris/main/Flow.png?v=2)
+
+| Module | Role |
+|---|---|
+| **ASE** — Adaptive Signal Embedding | Morlet wavelet filterbank; converts raw channels to latent sequences |
+| **HTD** — Hierarchical Timescale Decomposition | Four-level parallel SSM; captures dynamics from milliseconds to minutes |
+| **SSSR** — Selective State-Space Recurrence | Diagonal ZOH state-space core; selective gating per timestep |
+| **DAH** — Domain-Adaptive Hypernetwork | LoRA-style adapter generation; zero-shot domain switching at inference |
+| **CRG** — Causal Routing Graph | NOTEARS-constrained DAG; learns causal structure from data online |
+| **HMB** — Hierarchical Memory Bank | VAE-compressed episodic slots; retrieval-augmented state transitions |
+| **ESE** — Explainability Engine | CART rule extraction from latent activations; human-readable decisions |
+| **Safety** | Control Barrier Function head; certified safe action projection |
+| **SHCAL** | EWC + Hebbian continual learning; prevents catastrophic forgetting |
+| **CMLA** | InfoNCE cross-modal latent alignment; multi-sensor fusion |
 
 ## Installation
 
 ```bash
-# Core (numpy only — no optional deps)
-pip install vulgaris-ai
-
-# With inference server
-pip install "vulgaris-ai[serve]"
-
-# Full install
-pip install "vulgaris-ai[all]"
+pip install vulgaris
 ```
+
+Optional extras:
+
+```bash
+pip install "vulgaris[serve]"   # REST inference server (FastAPI + uvicorn)
+pip install "vulgaris[train]"   # Training utilities (tqdm, rich)
+pip install "vulgaris[all]"     # Everything
+```
+
+**Requirements:** Python ≥ 3.10, NumPy ≥ 1.26, SciPy ≥ 1.11, PyYAML ≥ 6.0
 
 ## Quick Start
 
 ```python
 import numpy as np
-from vulgaris import Vulgaris, ModelConfig
+from vulgaris import Vulgaris, ModelConfig, Tensor
 
-# Configure
 config = ModelConfig(
-    input_dim=9,      # number of input channels
-    n_classes=5,      # set 0 for regression
+    input_dim=9,    # input channels
+    n_classes=5,    # classification targets (set 0 for regression)
     output_dim=1,
 )
 
-# Build model
 model = Vulgaris(config)
 
-# Forward pass
-x = np.random.randn(8, 9, 64).astype(np.float32)  # (batch, channels, time)
-from vulgaris import Tensor
-output, aux = model(Tensor(x))
-print(output.data.shape)   # (8, 5)
+# Batch inference: (batch, channels, timesteps)
+x = Tensor(np.random.randn(8, 9, 64).astype(np.float32))
+output, aux = model(x)
+print(output.data.shape)  # (8, 5)
+```
 
-# Streaming single-step inference
+## Streaming Inference
+
+VULGARIS processes one timestep at a time with stateful recurrence — suitable for hard real-time systems:
+
+```python
 state = model.init_state(batch_size=1)
-x_t = Tensor(np.random.randn(1, 9).astype(np.float32))
-out_t, state = model.step(x_t, state)
+
+for t in range(sequence_length):
+    x_t = Tensor(sensor_reading[t].astype(np.float32))  # (1, 9)
+    output_t, state = model.step(x_t, state)
 ```
 
 ## Training
@@ -97,38 +97,53 @@ scheduler = CosineSchedule(optimizer, warmup_steps=1000,
                            max_steps=50_000, min_lr=1e-6)
 pipeline  = TrainingPipeline(model, config, loss_fn, optimizer, scheduler)
 
-# Train
-x_np = np.random.randn(32, 9, 64).astype(np.float32)
-y_np = np.zeros(32, dtype=np.float32)
 metrics = pipeline.train_step(x_np, y_np)
-print(metrics)
 ```
 
-## From Environment (production)
-
-```bash
-export VULGARIS_INPUT_DIM=9
-export VULGARIS_N_CLASSES=5
-export VULGARIS_D_MODEL=256
-```
+## Save and Load
 
 ```python
-from vulgaris import ModelConfig, Vulgaris
-config = ModelConfig.from_env()
-model  = Vulgaris(config)
+model.save("checkpoints/my_run")
+model = Vulgaris.load("checkpoints/my_run")
 ```
 
-## Serve via REST API
+Checkpoints store `weights.npz`, `config.yaml`, and `metadata.json` — no pickle, no binary blobs.
+
+## Configuration
+
+All hyperparameters are dataclasses — composable and serialisable to YAML:
+
+```python
+from vulgaris import ModelConfig
+from vulgaris.config import SSSRConfig, DAHConfig
+
+config = ModelConfig(
+    input_dim=16,
+    n_classes=10,
+    sssr=SSSRConfig(state_dim=512, n_heads=16),
+    dah=DAHConfig(n_domains=64, adapter_rank=32),
+)
+config.to_yaml("config.yaml")
+```
+
+Load from environment variables for containerised deployments:
+
+```python
+# VULGARIS_INPUT_DIM=16 VULGARIS_N_CLASSES=10 VULGARIS_D_MODEL=256
+config = ModelConfig.from_env()
+```
+
+## Inference Server
 
 ```bash
-pip install "vulgaris-ai[serve]"
 export VULGARIS_INPUT_DIM=9
 export VULGARIS_N_CLASSES=5
 vulgaris-serve
-# → http://localhost:8000
-# → http://localhost:8000/docs
-# → http://localhost:8000/metrics
 ```
+
+Endpoints: `POST /predict` · `GET /health` · `GET /metrics` · `GET /versions`
+
+Supports API key authentication (`VULGARIS_API_KEYS`), Prometheus metrics exposition, and three-level graceful degradation.
 
 ## Docker
 
@@ -136,52 +151,77 @@ vulgaris-serve
 docker compose up
 ```
 
-## Key Features
+Brings up the inference server and a Prometheus sidecar. Memory limit: 2 GB.
 
-| Feature | Description |
-|---|---|
-| **Pure NumPy** | No PyTorch/TF/JAX — runs anywhere Python runs |
-| **Custom Autograd** | Tape-based reverse-mode with graph freeing |
-| **State-Space Core** | Diagonal ZOH SSM, sub-quadratic in sequence length |
-| **Causal Discovery** | NOTEARS DAG learns causal structure online |
-| **Domain Adaptation** | LoRA hypernetwork, switch domains at inference time |
-| **Explainability** | CART rule extraction from latent representations |
-| **Safety** | Control Barrier Function output head |
-| **Conformal Prediction** | Non-stationary coverage guarantees |
-| **Streaming** | Single-step `.step()` API for edge deployment |
-| **Multi-modal** | InfoNCE cross-modal alignment (CMLA) |
-| **Federated** | Differential privacy + federated continual learning |
-| **Drift Detection** | KS, MMD, Wasserstein-1D drift monitoring |
+## Reproducibility
+
+```python
+from vulgaris import set_seed
+set_seed(42)
+```
+
+## Self-Supervised Pretraining
+
+```python
+from vulgaris.training import SelfSupervisedTrainer
+
+trainer = SelfSupervisedTrainer(model, in_channels=9, d_model=64)
+metrics = trainer.pretrain_step(x_np)  # masked reconstruction + temporal InfoNCE
+```
+
+## Drift Detection
+
+```python
+from vulgaris import DriftDetector
+
+detector = DriftDetector(window_size=200)
+detector.set_reference(reference_data)
+result = detector.update(new_batch)
+
+if result["drift_detected"]:
+    print(f"KS={result['ks_stat']:.3f}  MMD={result['mmd_stat']:.3f}")
+```
+
+## Multi-Domain Adaptation
+
+```python
+# Switch domain at inference time — no retraining
+output, aux = model(x, domain_idx=3)
+```
 
 ## Repository Structure
 
 ```
-vulgaris-ai/
-├── vulgaris/          ← Public API entry point
-├── engine/            ← Autograd engine (Tensor, Module, Layers)
-├── modules/           ← Model building blocks
-├── model/             ← Full Vulgaris model
-├── training/          ← Loss, optimizer, pipeline, self-supervised
-├── inference/         ← FastAPI server + streaming
-├── serve/             ← Auth, metrics, degradation, versioning
-├── monitoring/        ← Drift detection
-├── federated/         ← Federated continual learning
-├── benchmarks/        ← Baselines + dataset loaders
-├── tests/             ← Unit + integration tests
-└── config.py          ← All configuration dataclasses
+vulgaris/
+├── vulgaris/       public API and config
+├── engine/         autograd engine: Tensor, Module, layers
+├── modules/        ASE · HTD · SSSR · DAH · CRG · HMB · ESE · Safety · CMLA · SHCAL
+├── model/          full Vulgaris model assembly
+├── training/       loss · optimizer · pipeline · conformal · self-supervised
+├── inference/      FastAPI server · streaming
+├── serve/          auth · metrics · degradation · versioning
+├── monitoring/     drift detection
+├── federated/      federated continual learning with differential privacy
+├── benchmarks/     baselines · ETT · NAB · EdgeTelemetry dataset loaders
+└── tests/          unit tests with numerical gradient verification
 ```
+
+## Documentation
+
+Full technical documentation: [doc.md](https://github.com/jalaluddinkhan1/vulgaris/blob/main/doc.md)
 
 ## Citation
 
 ```bibtex
 @software{vulgaris2026,
-  title   = {VULGARIS: Foundational Industrial AI Model},
+  title   = {VULGARIS: Foundational Model for Streaming Industrial Intelligence},
+  author  = {Khan, Jalaluddin},
   year    = {2026},
-  url     = {https://github.com/vulgaris-ai/vulgaris},
+  url     = {https://github.com/jalaluddinkhan1/vulgaris},
   license = {Apache-2.0},
 }
 ```
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE) for details.
